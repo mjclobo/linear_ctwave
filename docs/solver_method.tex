@@ -1,0 +1,92 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,mathtools,booktabs}
+\usepackage{enumitem}
+\setlist{nosep}
+\newcommand{\ii}{\mathrm{i}}
+\newcommand{\bq}{\mathbf{q}}
+\begin{document}
+
+\begin{center}
+{\Large\bfseries Frequency-domain two-layer shallow-water solver\\for coastal-wave radiation at an eastern boundary}\\[4pt]
+{\small Method note (\texttt{LinSW.jl}, Julia). Linear, non-QG, variable $f(y)$, free surface.}
+\end{center}
+
+\section{Governing equations}
+Coordinates: $x$ eastward with the coast at $x=0$ and ocean at $x<0$; $y$ northward. The basic state is a fluid at rest with layer thicknesses $H_1$ (constant) and $H_2(x)$. Perturbations $(u_k,v_k,h_k)$ in layer $k=1,2$ vary as $e^{-\ii\omega t}$ with real $\omega$. The linearised shallow-water equations are
+\begin{align}
+-\ii\omega u_k - f v_k &= -\partial_x p_k - r\,u_k, \label{eq:u}\\
+-\ii\omega v_k + f u_k &= -\partial_y p_k - r\,v_k, \label{eq:v}\\
+-\ii\omega h_k + \partial_x(H_k u_k) + \partial_y(H_k v_k) &= -r\,h_k + s_k, \label{eq:h}
+\end{align}
+with pressures (free surface, interface displacement $h_2$)
+\begin{equation}
+p_1 = g(h_1+h_2),\qquad p_2 = g(h_1+h_2) + g' h_2 .
+\end{equation}
+The Coriolis parameter is $f(y)=2\Omega\sin(\varphi_0+y/R)$, so $\beta=\mathrm{d}f/\mathrm{d}y=2\Omega\cos\varphi/R$ is built in and used only as a diagnostic. No quasi-geostrophic approximation is made, so the Kelvin and shelf-wave branches are retained. The bottom depth is $h_b(x)=H_\mathrm{shelf}+(H_\mathrm{deep}-H_\mathrm{shelf})\,\tfrac12[1-\tanh((x-x_s)/W_s)]$ and $H_2=h_b-H_1$ (it must stay positive, i.e.\ no outcropping). Boundary conditions are $u_k=0$ at $x=0$ and at the western edge, and $v_k=0$ at the southern and northern edges. The damping rate $r(x,y)$ is nonzero only in sponge layers (Section~\ref{sec:sponge}); $s_k$ is the wave source (Section~\ref{sec:source}).
+
+Energy: with $E=\tfrac12\sum_k H_k(u_k^2+v_k^2)+\tfrac12[g(h_1+h_2)^2+g'h_2^2]$, the time-mean energy flux is $\mathbf F=\tfrac12\mathrm{Re}\sum_k p_k^*H_k\mathbf u_k$ and, without damping or sources, $\nabla\!\cdot\mathbf F=0$.
+
+\begin{table}[h]\centering\small
+\begin{tabular}{lll}\toprule
+Parameter & Value & Note\\\midrule
+$g,\ g'$ & 9.81, 0.01 m\,s$^{-2}$ & $c_1\approx2.04$ m/s (baroclinic), $c_0\approx171.6$ m/s (barotropic)\\
+$H_1,\ H_\mathrm{deep}$ & 500 m, 3000 m & upper layer constant over the shelf\\
+$H_\mathrm{shelf},\,x_s,\,W_s$ & 1200 m, $-50$ km, 25 km & flat-bottom control: $H_\mathrm{shelf}=H_\mathrm{deep}$\\
+Domain & $4^\circ$--$52^\circ$N, $L_x=1400$ km & $\Delta y=40$ km; $\Delta x$ from 3 km (coast) to 30 km\\
+Sponges & $r_\mathrm{max}=3\times10^{-5}$ s$^{-1}$, 400 km & west, south, north\\\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discretisation and solution}
+The system is discretised on an Arakawa C-grid (second order): $u_k$ on $x$-faces, $v_k$ on $y$-faces, $h_k$ at cell centres, with a stretched $x$-grid and uniform $y$-grid. Write the unknown vector as $\bq=(u_1,u_2,v_1,v_2,h_1,h_2)$ over the grid ($\approx6\times10^4$ unknowns). Equations \eqref{eq:u}--\eqref{eq:h} become
+\begin{equation}
+\big(-\ii\omega I + L + R\big)\,\bq = \mathbf s, \label{eq:system}
+\end{equation}
+where $L$ is the conservative operator, $R=\mathrm{diag}(r)$ is the damping and $\mathbf s$ the source. For each real $\omega$ this is a single sparse linear system, solved by sparse LU factorisation (UMFPACK). The result is the periodic steady state at frequency $\omega$: no time stepping and no spin-up are needed, and the barotropic gravity speed imposes no time-step limit. The problem is \emph{not} an eigenvalue problem; eigenproblems are used only for the cross-shore modes (Section~\ref{sec:modes}) and would be needed for global instability modes of a future jet.
+
+\paragraph{Exact discrete energy conservation.} Let $W$ be the diagonal energy weights so that $E=\tfrac12\bq^{\!\top}W\bq$ (the $h$-block uses $\begin{psmallmatrix}g&g\\g&g+g'\end{psmallmatrix}$ times the cell area). The pressure-gradient and divergence terms are skew-symmetric in $W$ by construction. The four-point Coriolis average is weighted by $\sqrt{w_v/w_u}$ (and $\sqrt{w_u/w_v}$ in the $v$ equation), which makes it exactly skew as well. Hence $\mathrm{Re}(\bq^{H}WL\bq)=0$ to round-off ($\sim10^{-16}$, tested with the slope and with variable $f$). Taking $\bq^HW(\cdot)$ of \eqref{eq:system} and its real part gives
+\begin{equation}
+\tfrac12\mathrm{Re}\,(\bq^{H}WR\,\bq) \;=\; \tfrac12\mathrm{Re}\,(\bq^{H}W\mathbf s),
+\label{eq:budget}
+\end{equation}
+i.e.\ the time-mean power absorbed by the sponges equals the power supplied. The sponge rate is the sum of three quadratic ramps, $r=r_\mathrm{max}(\rho_W+\rho_S+\rho_N)$, so \eqref{eq:budget} splits exactly into west, south and north contributions. These are the \emph{energy partition} fractions reported (``radiated'' means west $+$ south; ``transmitted'' means north).
+\label{sec:sponge}
+
+\section{Cross-shore modes at fixed frequency}\label{sec:modes}
+At a given latitude (local $f$) and frequency $\omega$ the coastal waves are solutions $\hat\bq(x)\,e^{\ii l y}$ of
+\begin{equation}
+-\ii\omega\hat u_k - f\hat v_k + \partial_x\hat p_k = 0,\quad
+-\ii\omega\hat v_k + f\hat u_k + \ii l\,\hat p_k = 0,\quad
+-\ii\omega\hat h_k + \partial_x(H_k\hat u_k) + \ii l H_k\hat v_k = 0,
+\end{equation}
+which is linear in $l$: $(A+\ii l B)\hat\bq=0$, a generalised eigenproblem for $l$ solved densely on the same cross-shore grid. Modes with real $l>0$ propagate poleward with phase speed $c=\omega/l$; modes with $c>20$ m/s (the barotropic Kelvin wave) are excluded. A mode is \emph{coastal-trapped} if at least 85\% of its energy lies within 150 km of the coast. These fixed-$\omega$ modes are slices of the branches $\omega_n(l;\varphi)$ of the usual dispersion relation.
+
+\paragraph{Family labels.} Branches are unambiguous; their names are not, because Kelvin-like and shelf-wave branches exchange character near avoided crossings. A mode is labelled \emph{Kelvin-like} if its $v$-profile has the largest overlap with the flat-bottom internal Kelvin structure ($v_1\propto e^{x/L_{d1}}$, $v_2=-(H_1/H_2)v_1$, $L_{d1}=c_1/f$); other poleward coastal modes form the \emph{shelf-wave family}. The forcing selects a mode by speed rank at the source latitude (rank 1 = fastest coastal mode, rank 2 = second fastest).
+
+\paragraph{Radiation boundary.} For an offshore flat-bottom vertical mode $j$ with speed $c_j$ the Rossby dispersion relation is $\omega(k^2+l^2+f^2/c_j^2)=-\beta k$. A real offshore wavenumber $k$ requires
+\begin{equation}
+\omega \le \omega_{\mathrm{rad},j}(l)=\frac{\beta}{2\sqrt{l^2+f^2/c_j^2}},
+\end{equation}
+the Clarke--Shi-type criterion made explicit in the $(l,\omega)$ plane. It states that radiation into mode $j$ is \emph{allowed}, not that it occurs; with a flat bottom the vertical modes decouple, so an internal Kelvin wave can only enter the baroclinic mode.
+
+\section{Wave source: one-way line source}\label{sec:source}
+Let $\hat\bq_\mathrm{inc}(x)e^{\ii l(y-y_0)}$ be the selected mode, extended over the grid as $\bq_\mathrm{inc}$, and let $\Theta$ be the diagonal operator equal to 1 north of the source row $y_0\approx700$ km ($\approx10^\circ$N) and 0 south. With $M_0=-\ii\omega+L$ (no damping), the source is the commutator
+\begin{equation}
+\mathbf s = M_0(\Theta\bq_\mathrm{inc}) - \Theta(M_0\bq_\mathrm{inc}),
+\end{equation}
+which is nonzero only on rows adjacent to $y_0$. If $\bq_\mathrm{inc}$ were an exact solution, $\Theta\bq_\mathrm{inc}$ would solve the undamped system exactly: the wave appears north of $y_0$ only, with the known modal flux $F_\mathrm{inc}=\tfrac12\mathrm{Re}\sum_k\!\int p_k^*H_k v_k\,\mathrm{d}x$. Because $f$ varies with $y$ the mode is only locally exact, and the mismatch is absorbed in the scattered field. Check: the time-mean sponge power divided by $F_\mathrm{inc}$ is $0.985$--$0.999$ in all tests, and only 0.4--1.4\% of the energy goes south for the cases without a radiating band near the source.
+
+\section{Diagnostics}
+\begin{enumerate}
+\item \textbf{Sponge energy partition} (Section 2): exact, global.
+\item \textbf{Modal flux along the coast.} At each latitude the near-coast field is projected onto the local coastal modes. For real $l_a\neq l_b$ the form $S_{ab}=\sum_k\!\int H_k[p_{a}^{*}v_b+p_b v_a^{*}]\,\mathrm{d}x$ vanishes, because the corresponding flux bilinear form is conserved in $y$. The coefficient is $c_m=S(m,\bq)/S(m,m)$ and the modal flux $F_m=|c_m|^2S(m,m)/4$, giving the flux carried by the Kelvin-like family, the shelf-wave family and any equatorward modes as functions of latitude. Loss of modal flux with latitude is radiation; transfer between families at fixed total is conversion.
+\item \textbf{Offshore vertical-mode content.} In the flat deep ocean define $\tilde{\mathbf u}=D^{1/2}\mathbf u$, $\tilde{\mathbf h}=P^{1/2}\mathbf h$ with $D=\mathrm{diag}(H_1,H_2)$, $P=\begin{psmallmatrix}g&g\\g&g+g'\end{psmallmatrix}$. The SVD $D^{1/2}P^{1/2}=U\Sigma V^{\top}$ decouples barotropic and baroclinic modes with speeds $\Sigma_{mm}$, and the offshore flux splits exactly as $\tfrac12\mathrm{Re}\,\Sigma_{mm}\tilde h_m^*\tilde u_m$.
+\end{enumerate}
+
+\section{Validation and limitations}
+\textbf{Checked:} discrete energy conservation ($10^{-16}$); f-plane Kelvin wave at $c=2.04$ m/s with constant flux; source-power closure above; flat-bottom Kelvin-wave modal flux stops decaying at the predicted critical latitude ($\tan\varphi_c=c_1/(2R\omega)$, $38.8^\circ$ at 365~d); free-surface sensitivity (multiplying $g$ by 100 changes nothing to three digits); resolution (flat-bottom 365~d radiated fraction 0.252 vs.\ 0.250 at twice the resolution, nudging-forced version).
+
+\textbf{Limitations:} (i) one topographic shape; no alongshore variation or coastline shape; (ii) no mean flow, so no instability yet; (iii) sponges stand in for the rest of the basin, so results describe the boundary's scattering behaviour, not a basin response, with a sponge uncertainty of about $\pm0.03$ in the partition; (iv) barotropic offshore flux shares are not robust (long barotropic Rossby waves are comparable to the domain width) and should not be quoted; (v) family labels are ambiguous near avoided crossings.
+
+\end{document}

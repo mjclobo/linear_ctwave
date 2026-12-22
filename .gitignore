@@ -1,0 +1,9 @@
+*.bin
+*.log
+slurm_logs/
+out/
+output/
+cases*.txt
+*.aux
+*.tmp
+.DS_Store

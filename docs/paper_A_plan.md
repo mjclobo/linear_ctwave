@@ -135,3 +135,23 @@ Literature note (Wise et al. 2020, from the paper text): barotropic, rigid lid, 
 - Main grid dy 20, dxmax 12 km; convergence on an 8-case subset (dxmax 8; dy 10); damping study at dy 40; source-latitude and long-period jobs. See docs/RUNNING.md.
 - Every case saves q.bin, modal_flux.csv, zonal_flux.csv, wave_character.csv, result.toml so figures F2-F5, F8 are made after the fact (scripts/make_figures.jl, numerics_figures.jl).
 - Open: barotropic (<=60 d) absorber verification; local beta-plane leaky-mode solver (after jobs launch); F6 field pictures from q.bin; rough ~10 km topography will need finer grids later.
+
+## Local beta-plane theory: first check (flat bottom, 365 d, dy 40 run)
+- Flat bottom, long-wave x-balance: eta = A(y) exp(lambda x), lambda^2 + (i beta/omega) lambda - f^2/c^2 = 0; coast condition A_y = i omega lambda A / f.
+- Equatorward of phi_c (tan phi_c = c/(2 R omega); 39.5 N for c=2.09 m/s, T=365 d) no trapped root exists; outgoing root k = -beta/(2 omega) + sqrt(beta^2/(4 omega^2) - f^2/c^2).
+- Full model (interface h2, band x in [-500,-150] km, phase gradient): k_fit vs k_pred agree to a few percent from 12 to 33 N (e.g. 15.7 N: -3.42e-6 vs -3.33e-6 1/m; 24.4 N: -8.68e-6 vs -8.64e-6; 30.2 N: -1.43e-5 vs -1.45e-5).
+- Offshore amplitude at x=-300 km saturates by ~13 N and is then ~constant in y; coastal |h2| falls ~500-fold from 10 to 33 N. => most of the 365 d radiation is emitted within a few degrees of the source, which is equatorward of phi_c. Source-injection mismatch (f-plane mode, no exp(-i beta x/2 omega) factor) cannot be separated from physical leakage without a test: force with a beta-plane mode, or compare source latitudes (source_lat job).
+- Code: ctw-localbeta (stand-alone package, src/LocalBeta.jl, tests pass); scripts/diagnostics/local_root_check.jl.
+
+### Local theory vs full model, flat bottom 365 d (dy 40 coarse run; cut x=-500 km; scripts: ctw-localbeta/scripts/theory_vs_model.jl)
+- Group velocity cgx from local theory (l=0, outgoing root) vs measured: 15.0 N -0.0623 vs -0.0619 m/s; 20.1 N -0.0319 vs -0.0317; agreement ~1% for 12-30 N.
+- Zonal wavenumber k is conserved along a ray, so the emission latitude follows from the arrival wavenumber; for 365 d emission and arrival latitude agree within ~0.2 deg (cgy/cgx ~ 0.03-0.05).
+- Offshore baroclinic wave energy E_bc is ~constant (0.25-0.28 of P per unit x per m/s) from 13 to 30 N, so the radiated flux per latitude is |cgx_theory(phi)|*E0 with one constant E0. Cumulative flux predicted vs observed: 0.071/0.074 (12.8 N), 0.235/0.240 (16.5 N), 0.371/0.380 (21.9 N), 0.479/0.494 (32.7 N), 0.495/0.509 (38 N): within ~3%.
+- Open: why E0 takes the value it does (injection at the source latitude vs physical leakage); slope + second layer; barotropic short periods.
+
+## Source-independent loss rate and flat-bottom collapse (from the production sweep and local dy 40 runs)
+- Source-latitude job (8.5/10.3/12.1 N): fraction of trapped flux surviving between 20 N and 36 N is source-independent to 0.1-0.6% for rank-1 (flat 365 d: 0.679/0.678/0.678; flat 180 d: 0.9763/0.9763/0.9766; H1500 365 d: 0.669/0.671/0.673); loss between 20 and 36 N is 32.1% of the flux at 20 N for all three sources (flat 365 d). Rank 2 (H1500, 120 d): 0.696/0.693/0.671. So F(phi)/P = g(phi)/g(phi_s) with one survival function g; the local loss rate kappa = -d ln F_trapped/d phi is the source-independent quantity. Absolute radiated fraction is not (flat 365 d: 0.703/0.642/0.585).
+- Flat bottom, local dy 40 runs, T = 60..1095 d: radiation stops at xi = omega R tan(phi)/c1 = 0.5 (the critical latitude); K = -d ln F/d xi collapses for xi > ~0.15 across T = 180..1095 d, large at small xi (K ~ 0.8/xi for xi < 0.2), decaying roughly exponentially toward xi = 0.5 (e.g. 365 d: K = 4.2, 1.9, 0.85, 0.43 at xi = 0.20, 0.31, 0.41, 0.48).
+- One-curve prediction: ln F(xi)/F(xi_s) read off the 365 d curve predicts the other periods' trapped-flux ratio to ~0.05 in ln: T=120 d obs -0.098, pred -0.064; 180 d obs -0.356, pred -0.301; 270 d obs -0.687, pred -0.629.
+- Not done: theory for kappa without fitted input (frozen-latitude long-wave problem gives a sharp cutoff at phi_c, not gradual leakage); slope and two-layer local theory; rank-2 P/F anomalies (P/F 0.77-0.89 for H3250 rank 2, 1.08-1.27 at 30 d) not yet diagnosed.
+- F2/F3 spikes (single-row modal-projection failures) are now removed by despiking in make_figures.jl; F3 right panel is now kappa.

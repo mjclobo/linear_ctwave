@@ -28,11 +28,29 @@ ptot(r) = r["partition"]["power_over_incident"]
 phic(r) = (c1 = r["mode"]["c1_internal_kelvin_ms"]; ω = r["mode"]["omega"]; atan(c1/(2Rearth*ω))*180/pi)    # critical latitude (deg N)
 nz(x) = isnan(x) ? 0.0 : x
 
+"""replace isolated single-row outliers (modal projection losing a mode at a crossing) by the mean of the neighbours"""
+function despike(v; tol=0.03)
+    w = copy(v)
+    for i in 2:length(v)-1
+        m = (v[i-1] + v[i+1]) / 2
+        if abs(v[i] - m) > tol && abs(v[i-1] - v[i+1]) < tol; w[i] = m; end
+    end
+    return w
+end
+"""source-independent radiative loss rate kappa = -d ln F_trapped / d lat (per degree), from the despiked trapped flux"""
+function kappa_curve(lat, Ftr)
+    F = despike(Ftr); k = fill(NaN, length(lat))
+    for i in 2:length(lat)-1
+        (F[i-1] > 0.03 && F[i+1] > 0.03) || continue
+        k[i] = -(log(F[i+1]) - log(F[i-1])) / (lat[i+1] - lat[i-1])
+    end
+    return k
+end
 """fractions of P vs latitude: Kelvin-like (overlap-weighted), shelf-like (rest of trapped), radiated (cumulative)"""
 function partition_curves(r)
     M = readmf(r); P = ptot(r); lat = M[:,1]
     F = [M[:,7] M[:,10] M[:,13]] ./ P; ov = [nz.(M[:,8]) nz.(M[:,11]) nz.(M[:,14])]
-    Ftr = M[:,5] ./ P; K = vec(sum(F .* ov, dims=2)); S = Ftr .- K; R = 1 .- Ftr
+    Ftr = despike(M[:,5] ./ P); K = despike(vec(sum(F .* ov, dims=2))); S = Ftr .- K; R = 1 .- Ftr
     return lat, K, S, R, F, ov
 end
 
@@ -64,8 +82,12 @@ for (i, H) in enumerate(Hs_list)
         Rm[:, j] = [lat[argmin(abs.(lat .- l))] > l + 3 ? NaN : R[argmin(abs.(lat .- l))] for l in latg]
         O1[:, j] = [ov[argmin(abs.(lat .- l)), 1] for l in latg]
     end
-    dR = similar(Rm); for j in axes(Rm, 2); dR[:, j] = [NaN; diff(Rm[:, j]) ./ diff(latg)] ; end
-    for (c, (Z, ttl, cm, lim)) in enumerate(((Rm, "cumulative radiated fraction R", "viridis", (0, 1)), (dR, "radiation rate dR/dlat (per deg)", "magma", (0, 0.06))))
+    dR = fill(NaN, length(latg), length(rs))
+    for (j, r) in enumerate(rs)
+        M = readmf(r); lat = M[:,1]; kc = kappa_curve(lat, M[:,5] ./ ptot(r))
+        dR[:, j] = [ (l > lat[1] + 0.5 && l < lat[end] - 0.5) ? kc[argmin(abs.(lat .- l))] : NaN for l in latg]
+    end
+    for (c, (Z, ttl, cm, lim)) in enumerate(((Rm, "cumulative radiated fraction R (source at 10.3N)", "viridis", (0, 1)), (dR, "loss rate kappa = -dlnF/dlat of trapped flux (per deg; source-independent)", "magma", (0, 0.15))))
         a = ax[i, c]; m = a.pcolormesh(T, latg, Z, cmap=cm, vmin=lim[1], vmax=lim[2], shading="nearest"); colorbar(m, ax=a)
         a.set_xscale("log"); a.plot(T, [phic(r) for r in rs], "w--", lw=1.2)
         H < Hdeep && a.contour(T, latg, O1, levels=[0.5], colors="r", linewidths=1.0)

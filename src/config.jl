@@ -23,17 +23,25 @@ Base.@kwdef struct RunConfig
     phi_s::Float64    = 4.0     # southern edge latitude (deg N)
     phi_n::Float64    = 52.0    # northern edge latitude (deg N)
     # --- sponges (west, south, north), additive quadratic ramps
-    rmax::Float64     = 3e-5    # peak damping rate (1/s)
+    rmax::Float64     = 3e-5    # peak damping rate (1/s)  [damping="legacy": all three sponges]
     Lw_km::Float64    = 400.0
     Ls_km::Float64    = 400.0
     Ln_km::Float64    = 400.0
+    # --- damping layer design. "legacy" = one rate rmax everywhere (kept for the reference test);
+    #     "v2" = weak/wide west sponge (rw) + north/south sponges that are strong near the coast (rns, x > -xc_km)
+    #            and weak offshore (rnsoff); see docs/paper_A_plan.md, "redesigned damping layers"
+    damping::String   = "legacy"
+    rw::Float64       = 1e-6    # v2: peak west-sponge rate (1/s)
+    rns::Float64      = 3e-5    # v2: peak N/S sponge rate in the coastal strip (1/s)
+    rnsoff::Float64   = 1e-6    # v2: peak N/S sponge rate offshore of the strip (1/s)
+    xc_km::Float64    = 300.0   # v2: width of the coastal strip (km)
     # --- diagnostics
     lat_stride_km::Float64 = 120.0   # alongshore spacing of the sections used for the modal-flux projection
 end
 
 const DEFAULTS = RunConfig()
 const CONTROL_DEFAULTS = Dict{String,Any}("outdir" => "", "overwrite" => false, "no-plots" => false,
-                                          "save-q" => false, "dry-run" => false)
+                                          "save-q" => true, "dry-run" => false)
 
 """Parse `--key=value` arguments into a RunConfig plus control options (outdir, overwrite, no-plots, save-q, dry-run)."""
 function parse_cli(args)
@@ -46,7 +54,7 @@ function parse_cli(args)
         if haskey(ctl, k)
             ctl[k] = ctl[k] isa Bool ? parse(Bool, v) : String(v)
         elseif Symbol(k) in names
-            T = fieldtype(RunConfig, Symbol(k)); kw[Symbol(k)] = parse(T, v)
+            T = fieldtype(RunConfig, Symbol(k)); kw[Symbol(k)] = T === String ? String(v) : parse(T, v)
         else
             error("unknown option --$k. Config options: " * join(sort(string.(collect(names))), ", ") *
                   ". Control options: " * join(sort(collect(keys(ctl))), ", "))
@@ -82,8 +90,10 @@ function numerics_name(cfg::RunConfig; with_mode::Bool=true)
     with_mode && push!(toks, "mode$(cfg.rank)")
     push!(toks, "dy$(fmt(cfg.dy_km))km", "Lx$(fmt(cfg.Lx_km))km", "phi$(fmt(cfg.phi_s))-$(fmt(cfg.phi_n))",
           "sponge$(fmt(cfg.Lw_km))-$(fmt(cfg.Ls_km))-$(fmt(cfg.Ln_km))km")
+    cfg.damping != "legacy" && push!(toks, "damp$(cfg.damping)")
     for (k, tag) in ((:rmax, "rmax"), (:yint_km, "yint"), (:dx0_km, "dx0"), (:ratio, "ratio"),
-                     (:dxmax_km, "dxmax"), (:lat_stride_km, "latstride"))
+                     (:dxmax_km, "dxmax"), (:lat_stride_km, "latstride"),
+                     (:rw, "rw"), (:rns, "rns"), (:rnsoff, "rnsoff"), (:xc_km, "xc"))
         nondefault(cfg, k) && push!(toks, "$tag$(fmt(getfield(cfg, k)))")
     end
     return join(toks, "_")

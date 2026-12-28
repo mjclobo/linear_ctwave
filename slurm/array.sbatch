@@ -11,11 +11,10 @@
 ##SBATCH --account=YOUR_ACCOUNT
 set -euo pipefail
 
-: "${CTW_OUTDIR:?set CTW_OUTDIR to a directory outside the repo}"
-: "${CTW_CASES:?CTW_CASES (cases file) is set by submit.sh}"
 REPO="${CTW_REPO:-$SLURM_SUBMIT_DIR}"
-
-# module load julia            # <- uncomment/adjust for your cluster, or put julia on PATH
+[ -f "$REPO/slurm/site.sh" ] && source "$REPO/slurm/site.sh"   # CTW_OUTDIR, module load julia, ... (see site.sh.example)
+: "${CTW_OUTDIR:?set CTW_OUTDIR in slurm/site.sh or export it}"
+: "${CTW_CASES:?CTW_CASES (cases file) is set by submit.sh}"
 JULIA="${JULIA:-julia}"
 export OPENBLAS_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
 export JULIA_NUM_THREADS=1

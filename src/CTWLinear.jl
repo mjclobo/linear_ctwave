@@ -10,10 +10,11 @@ include("LinSW.jl")
 using .LinSW
 
 include("config.jl")
+include("wavechar.jl")
 include("driver.jl")
 include("collect.jl")
 
 export RunConfig, parse_cli, rundir, physics_name, numerics_name, period_name,
-       build_grid_params, run_case, collect_runs, matches, write_summary_csv, baroclinic_speed, LinSW
+       build_grid_params, run_case, collect_runs, matches, write_summary_csv, baroclinic_speed, damping_parts, wave_character, LinSW
 
 end

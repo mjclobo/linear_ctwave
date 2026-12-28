@@ -78,6 +78,18 @@ function sponge_profile(G::Grid; rmax=3e-5, Lw=5e5, Ls=5e5, Ln=5e5)
     return total, (west=rw, south=rs, north=rn)
 end
 
+"""Sponge design v2: west sponge (rate rw, width Lw); north/south sponges whose rate is rns inside the coastal strip
+x > -Xc and rnsoff farther offshore (smooth tanh switch). Same (total, (west,south,north)) interface as sponge_profile."""
+function sponge_profile_v2(G::Grid; rw=1e-6, Lw=4e5, rns=3e-5, rnsoff=1e-6, Xc=3e5, Ls=4e5, Ln=4e5)
+    xw = G.xf[1]; yn = G.yf[end]
+    sw(x) = (rnsoff/rns) + (1 - rnsoff/rns) * 0.5 * (1 + tanh((x + Xc)/(Xc/4)))
+    rwf(x, y) = rw * ramp(Lw - (x - xw), Lw)
+    rsf(x, y) = rns * sw(x) * ramp(Ls - y, Ls)
+    rnf(x, y) = rns * sw(x) * ramp(Ln - (yn - y), Ln)
+    total(x, y) = rwf(x,y) + rsf(x,y) + rnf(x,y)
+    return total, (west=rwf, south=rsf, north=rnf)
+end
+
 # unknown indexing: blocks u1,u2 (Nx-1,Ny), v1,v2 (Nx,Ny-1), h1,h2 (Nx,Ny)
 struct Idx
     nu::Int; nv::Int; nh::Int; N::Int; Nx::Int; Ny::Int

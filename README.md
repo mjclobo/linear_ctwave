@@ -76,11 +76,12 @@ same directory only if all of those match, and `params.toml` always holds the fu
 ## The 36-case quiescent set on Slurm
 
 ```bash
-export CTW_OUTDIR=/scratch/$USER/ctw_runs
-# 1. edit slurm/array.sbatch: partition/account lines, module load julia, memory, time
+cp slurm/site.sh.example slurm/site.sh     # once; set CTW_OUTDIR (and module load julia) there. Git-ignored.
+# 1. edit slurm/array.sbatch: partition/account lines, memory, time
 bash slurm/submit.sh --dy_km=20                    # 3 cases x 12 periods = 36 array tasks
 squeue -u $USER
 # 2. when finished
+source slurm/site.sh                       # sets CTW_OUTDIR in this shell
 julia --project=. scripts/collect.jl       --outdir=$CTW_OUTDIR
 julia --project=. scripts/plot_heatmaps.jl --outdir=$CTW_OUTDIR --dy_km=20
 ```
@@ -113,4 +114,3 @@ available after the first jobs finish. The sparse LU is mostly memory-bound; ext
 - `P/F` in `result.toml` is the total sponge power divided by the incident flux (0.97-1.0 expected). It is a
   consistency check, not a result.
 - The Jacobian-operator cross-check and everything involving a mean flow or time stepping live outside this repo.
-# linear_ctwave

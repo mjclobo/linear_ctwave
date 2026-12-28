@@ -73,6 +73,9 @@ function plot_heatmaps(outdir, cfg::RunConfig)
             length(rs) >= 2 || continue
             Ms = [readdlm(joinpath(r["dir"], "modal_flux.csv"), ',', Float64; comments=true, skipstart=2) for r in rs]
             all(size(M, 1) == size(Ms[1], 1) for M in Ms) || continue
+            # normalise by the power actually injected (P/F_inc * F_inc), not the nominal incident flux: the launched amplitude just north
+            # of the source differs from 1 by the near-source scattered field, so P/F_inc != 1 (see docs/paper_A_plan.md)
+            for (i, r) in enumerate(rs); Ms[i][:, 2:4] ./= r["partition"]["power_over_incident"]; end
             periods = [r["params"]["period_d"] for r in rs]; lat = Ms[1][:, 1]
             for c in 1:3
                 Z = zeros(length(periods), length(lat))
@@ -86,8 +89,42 @@ function plot_heatmaps(outdir, cfg::RunConfig)
             end
         end
         ax[1,1].legend(fontsize=7, loc="upper left")
-        cb = fig.colorbar(im, ax=vec(ax), shrink=0.8, pad=0.02); cb.set_label("poleward modal energy flux / incident flux")
+        cb = fig.colorbar(im, ax=vec(ax), shrink=0.8, pad=0.02); cb.set_label("poleward modal energy flux / injected power")
         f = joinpath(sumdir, "heatmaps.png"); savefig(f, dpi=110, bbox_inches="tight"); close(fig); push!(outfiles, f)
+    end
+    # ---- ranked-mode figure: cumulative radiated fraction R(phi) and flux in the two fastest trapped modes (rank = phase-speed order)
+    if maximum(values(nper)) >= 2
+        fig, ax = subplots(length(groups), 3, figsize=(15, 3.7*length(groups) + 1.5), sharex=true, sharey=true, squeeze=false)
+        im = nothing; drew = false
+        for (rI, k) in enumerate(groups)
+            rs = sort([r for r in runs if key(r) == k && isfile(joinpath(r["dir"], "modal_flux.csv"))]; by = r -> r["params"]["period_d"])
+            length(rs) >= 2 || continue
+            Ms = [readdlm(joinpath(r["dir"], "modal_flux.csv"), ',', Float64; comments=true, skipstart=2) for r in rs]
+            all(size(M, 2) >= 14 && size(M, 1) == size(Ms[1], 1) for M in Ms) || continue
+            periods = [r["params"]["period_d"] for r in rs]; lat = Ms[1][:, 1]
+            PF = [r["partition"]["power_over_incident"] for r in rs]
+            Z = [zeros(length(periods), length(lat)) for _ in 1:5]       # R, F1, F2, ov1, ov2
+            for (i, M) in enumerate(Ms)
+                Z[1][i, :] = 1 .- M[:, 5] ./ PF[i]; Z[2][i, :] = M[:, 7] ./ PF[i]; Z[3][i, :] = M[:, 10] ./ PF[i]
+                Z[4][i, :] = M[:, 8]; Z[5][i, :] = M[:, 11]
+            end
+            titles = ["radiated fraction R = 1 - F_trapped / P", "flux in fastest trapped mode (rank 1) / P", "flux in rank-2 mode / P"]
+            for c in 1:3
+                a = ax[rI, c]; im = a.pcolormesh(lat, periods, Z[c], cmap="viridis", vmin=0, vmax=1, shading="nearest")
+                φc = atand.(c1 .* periods .* 86400 ./ (4π*LinSW.Rearth)); a.plot(φc, periods, "w--", lw=1.5)
+                c >= 2 && a.contour(lat, periods, Z[c+2], levels=[0.5], colors="r", linewidths=1.2)   # red: Kelvin overlap = 0.5
+                a.set_yscale("log"); a.set_xlim(minimum(lat), maximum(lat)); a.set_ylim(minimum(periods), maximum(periods))
+                rI == 1 && a.set_title(titles[c], fontsize=10)
+                c == 1 && a.set_ylabel("$(label(k))\nperiod (days)", fontsize=9)
+                rI == length(groups) && a.set_xlabel("latitude (deg N)")
+            end
+            drew = true
+        end
+        if drew
+            cb = fig.colorbar(im, ax=vec(ax), shrink=0.8, pad=0.02); cb.set_label("fraction of injected power")
+            f = joinpath(sumdir, "heatmaps_ranked.png"); savefig(f, dpi=110, bbox_inches="tight"); push!(outfiles, f)
+        end
+        close(fig)
     end
     return outfiles
 end

@@ -7,3 +7,4 @@ cases*.txt
 *.aux
 *.tmp
 .DS_Store
+slurm/site.sh

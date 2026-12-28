@@ -1,0 +1,10 @@
+# Machine-specific settings, sourced by slurm/submit.sh and slurm/array.sbatch.
+# Copy to slurm/site.sh and edit (site.sh is git-ignored, so it stays local to each machine).
+#   cp slurm/site.sh.example slurm/site.sh
+# Values already set in your environment win over the defaults here.
+
+export CTW_OUTDIR="${CTW_OUTDIR:-/path/to/master/output}"     # where all run output goes (outside the repo)
+
+# module load julia                      # uncomment and adjust for your cluster
+# export JULIA=/full/path/to/julia       # only if `julia` is not on PATH
+# export PYTHON=$(which python3)         # a Python with matplotlib, only if needed at run time

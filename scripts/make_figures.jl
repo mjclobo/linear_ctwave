@@ -29,11 +29,19 @@ phic(r) = (c1 = r["mode"]["c1_internal_kelvin_ms"]; ω = r["mode"]["omega"]; ata
 nz(x) = isnan(x) ? 0.0 : x
 
 """replace isolated single-row outliers (modal projection losing a mode at a crossing) by the mean of the neighbours"""
-function despike(v; tol=0.03)
+function despike(v; tol=0.05)
+    # rows departing from the running 5-row median by more than tol (interior rows only) are replaced by linear
+    # interpolation between the nearest unflagged rows; monotone data are never altered (median of a monotone window = centre)
+    n = length(v); bad = falses(n)
+    for i in 3:n-2
+        m = sort(v[i-2:i+2])[3]
+        abs(v[i] - m) > tol && (bad[i] = true)
+    end
     w = copy(v)
-    for i in 2:length(v)-1
-        m = (v[i-1] + v[i+1]) / 2
-        if abs(v[i] - m) > tol && abs(v[i-1] - v[i+1]) < tol; w[i] = m; end
+    for i in findall(bad)
+        l = i; while l > 1 && bad[l]; l -= 1; end
+        r = i; while r < n && bad[r]; r += 1; end
+        w[i] = v[l] + (v[r] - v[l]) * (i - l) / (r - l)
     end
     return w
 end

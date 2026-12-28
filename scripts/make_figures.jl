@@ -14,9 +14,11 @@ damping = get(opt, "damping", "v2"); Hdeep = parse(Float64, get(opt, "Hdeep", "4
 phi_far = parse(Float64, get(opt, "phi_far", "36"))
 Rearth = 6.371e6; Ω = 7.2921e-5
 
+PD = Dict("damping"=>"legacy", "Hdeep"=>3000.0, "yint_km"=>700.0, "Lx_km"=>1400.0, "dxmax_km"=>30.0, "rw"=>1e-6)
+getp(r, k) = get(r["params"], k, get(PD, k, nothing))
 runs = [r for r in CTWLinear.collect_runs(outdir) if
-        r["params"]["dy_km"] == dy && r["params"]["dxmax_km"] == dxmax && r["params"]["damping"] == damping &&
-        r["params"]["Hdeep"] == Hdeep && r["params"]["yint_km"] == yint && r["params"]["Lx_km"] == 1400.0]
+        getp(r,"dy_km") == dy && getp(r,"dxmax_km") == dxmax && getp(r,"damping") == damping &&
+        getp(r,"Hdeep") == Hdeep && getp(r,"yint_km") == yint && getp(r,"Lx_km") == 1400.0]
 isempty(runs) && error("no matching runs under $outdir")
 Hs_list = sort(unique(r["params"]["Hshelf"] for r in runs); rev=true)
 pick(H, rk) = sort([r for r in runs if r["params"]["Hshelf"] == H && r["params"]["rank"] == rk]; by = r -> r["params"]["period_d"])

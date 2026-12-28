@@ -5,7 +5,9 @@ include(joinpath(@__DIR__, "..", "src", "plotting.jl"))
 opt = Dict{String,String}(); for a in ARGS; m = match(r"^--(\w+)=(.*)$", a); m === nothing || (opt[m[1]] = m[2]); end
 outdir = opt["outdir"]; figdir = get(opt, "figdir", joinpath(outdir, "figures")); mkpath(figdir)
 runs = CTWLinear.collect_runs(outdir)
-P(r, k) = r["params"][k]
+const PDEF = Dict("damping"=>"legacy", "rw"=>1e-6, "rns"=>3e-5, "rnsoff"=>1e-6, "xc_km"=>300.0, "Lw_km"=>400.0, "Lx_km"=>1400.0,
+                  "yint_km"=>700.0, "Hdeep"=>3000.0, "dxmax_km"=>30.0, "dy_km"=>20.0)
+P(r, k) = get(r["params"], k, get(PDEF, k, nothing))
 key(r) = (P(r,"Hshelf"), P(r,"rank"), P(r,"period_d"))
 rad(r) = r["modal"]["radiated_fraction_last_section"]
 ws(r) = r["partition"]["west"] + r["partition"]["south"]

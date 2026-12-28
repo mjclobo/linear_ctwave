@@ -417,6 +417,7 @@ function kelvin_mode(G::Grid, p::Params, ω, f; ctarget=2.0, rank=0)
     end
     if rank > 0     # rank-th fastest coastal mode below 20 m/s (excludes the barotropic Kelvin wave)
         cs = sort([cd for cd in cand if cd[1] < 20.0], by = cd -> -cd[1])
+        length(cs) >= rank || error("MODE_NOT_FOUND: only $(length(cs)) coastal mode(s) with c < 20 m/s at this frequency; rank $rank requested")
         cd = cs[rank]; best = (real(cd[2]), cd[3], cd[1])
     end
     best === nothing && error("no real-l mode found")

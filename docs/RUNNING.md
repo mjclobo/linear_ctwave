@@ -30,6 +30,7 @@ Main grid: `dy 20 km, dxmax 12 km`. Periods (d): 365 180 120 90 60 45 30 270 540
 | damping_study | 63 | dy 40 / dxmax 30; 7 damping variants x periods {45,90,365} x 4 cases | 2 / 8G / 1.5 h per task |
 | source_lat | 10 | source at yint 500 and 900 km, 5 cases | 4 / 16G / 3 h |
 | long_period | 6 | T = 1095, 1460 d | 4 / 16G / 3 h |
+| short_strong | 15 | rank-2 at T = 30-60 d + rank-1 spot checks, Lw = 1200 km, Lx = 2600 km, rw = 3e-6 | 4 / 24G / 3 h (estimate: 25-40 min per case) |
 
 CS8 = (4000,rank1,365 d), (4000,1,120), (2250,1,365), (2250,2,120), (1500,1,180), (1500,1,45), (1500,2,365), (750,1,90).
 

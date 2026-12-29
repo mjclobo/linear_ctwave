@@ -2,7 +2,7 @@
 #
 # Named production jobs (the publication-prep sweep; see docs/RUNNING.md):
 #   julia --project=. scripts/make_cases.jl --job=main_H3250 --out=cases.txt
-#   jobs: main_H4000 main_H3250 main_H2250 main_H1500 main_H750 conv_dxmax8 conv_dy10 damping_study source_lat long_period
+#   jobs: main_H4000 main_H3250 main_H2250 main_H1500 main_H750 conv_dxmax8 conv_dy10 damping_study source_lat long_period short_strong
 # Generic mode (legacy behaviour):
 #   julia --project=. scripts/make_cases.jl --out=cases.txt --cases="3000:1,1200:2" --periods="45,365" --dy_km=20
 # Every other --option is passed through unchanged to each run.
@@ -40,6 +40,16 @@ function job_cases(job)
         end
     elseif job == "long_period"
         for T in ("1095", "1460"), (Hs, rk) in (("4000",1), ("1500",1), ("1500",2)); push!(L, line(Hs, rk, T, MAIN...)); end
+    elseif job == "short_strong"
+        # rank-2 modes at T <= 60 d (and rank-1 spot checks) with a west absorber that is optically thick for barotropic Rossby
+        # waves (r*Lw/|cg| ~ 4 for cg ~ 0.8 m/s); the default west sponge is biased at these periods (docs/paper_A_plan.md, rank-2 section)
+        strong = ["--Lw_km=1200", "--Lx_km=2600", "--rw=3e-6"]
+        for (Hs, rk, T) in (("3250",2,"60"), ("2250",2,"60"), ("2250",2,"45"), ("2250",2,"30"), ("1500",2,"60"), ("1500",2,"45"),
+                            ("1500",2,"30"), ("750",2,"60"), ("750",2,"45"), ("750",2,"30"),
+                            ("1500",1,"30"), ("750",1,"60"), ("750",1,"45"), ("750",1,"30"))
+            push!(L, line(Hs, rk, T, MAIN..., strong...))
+        end
+        push!(L, line("750", 1, "30", MAIN..., "--Lw_km=1600", "--Lx_km=3000", "--rw=3e-6"))   # convergence of the strong absorber itself
     else
         error("unknown job '$job'")
     end

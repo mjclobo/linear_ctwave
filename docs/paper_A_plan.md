@@ -155,3 +155,61 @@ Literature note (Wise et al. 2020, from the paper text): barotropic, rigid lid, 
 - One-curve prediction: ln F(xi)/F(xi_s) read off the 365 d curve predicts the other periods' trapped-flux ratio to ~0.05 in ln: T=120 d obs -0.098, pred -0.064; 180 d obs -0.356, pred -0.301; 270 d obs -0.687, pred -0.629.
 - Not done: theory for kappa without fitted input (frozen-latitude long-wave problem gives a sharp cutoff at phi_c, not gradual leakage); slope and two-layer local theory; rank-2 P/F anomalies (P/F 0.77-0.89 for H3250 rank 2, 1.08-1.27 at 30 d) not yet diagnosed.
 - F2/F3 spikes (single-row modal-projection failures) are now removed by despiking in make_figures.jl; F3 right panel is now kappa.
+
+
+## Rank-2 diagnosis (local dy40/dxmax30 runs, H = 3250/2250/1500/750 m)
+
+Question: why are rank-2 closures (P/F_inc) outside 0.95-1.05 and some rank-2 results not robust?
+
+Three separate things were mixed together; they have different causes and different consequences.
+
+1. **P/F_inc != 1 is not itself an error.** P (total sponge dissipation) is the power the source actually injects, and the figures
+   normalise by P. P/F_inc compares P with the modal flux of the *unit-amplitude f-plane mode*. For the rank-2 modes it falls with
+   mode speed (rank 2 at T >= 120 d: H1500/750 c ~ 0.6-0.7 m/s -> 0.94-0.99; H2250 c ~ 0.45 -> 0.89-0.97; H3250 c ~ 0.13-0.20 ->
+   0.77-0.89; rank 1: 0.97-1.00). These modes are *leaky* (they radiate barotropic Rossby waves at every latitude; the f-plane mode
+   solver `modes_at_omega` has no beta and cannot see it), so the f-plane mode shape is not an eigenfunction of the beta-plane problem
+   and the launched amplitude is ~sqrt(P/F_inc). Check (`scripts/diagnostics/launch_purity.jl`): extrapolating F_trapped/P back to the
+   source latitude gives 1.00-1.03 for H1500 and H2250 (all injected power enters the forced mode), but 1.2 for H3250 rank 2.
+2. **How mode-like is the forced wave?** Leakage per wavelength Lambda = alpha/l with alpha = kappa/(2*111 km), l = omega/c, kappa from the
+   first three sections: H3250 90 d 0.49, H2250 90 d 0.36, H1500 90 d 0.30, H2250 60 d 0.25, T <= 45 d at most 0.17 (30 d <= 0.07).
+   For Lambda >~ 0.3 the trapped flux decays by about a factor 2 per degree (H3250: 0.765, 0.437, 0.237, 0.145) with decay length shorter than
+   one wavelength, so "rank-2 mode" is a label for the forcing shape and not for a propagating mode. Radiated fractions there are
+   still well defined as the response to that forcing, but they should not be described as the evolution of a rank-2 CTW.
+   H3250 rank 2 at T = 90, 120, ... belongs to this class; its 45 and 30 d cases do not exist (MODE_NOT_FOUND).
+3. **The default west sponge is biased for rank-2 at short periods (and for rank-1 on the shallowest shelf).** The radiated offshore
+   field is barotropic (F5) with horizontal scale comparable to or larger than the domain (plane-wave fits give k ~ 1e-7 to 1e-6 1/m,
+   scattered in sign; not usable). A barotropic Rossby wave with the coastal wave's l has westward group velocity ~0.8-0.9 m/s at 45-90 d,
+   so the default west sponge (rw = 1e-6 /s, Lw = 400 km) has optical depth r Lw/|cg| ~ 0.4-0.5, far below the ~3 needed. The
+   earlier damping study never reached this (its widest sponge had rw = 3e-7). With rw = 3e-6, Lw = 1200 km, Lx = 2600 km the depth is ~4.
+   Convergence of the strong sponge itself (Lw 1200 vs 1600 km, Lx 2600 vs 3000): H2250 r2 90 d north 0.100/0.100, P/F 0.854/0.853;
+   45 d north 0.076/0.075, P/F 0.809/0.805; 30 d north 0.099/0.099, P/F 1.028/1.018; H1500 r2 30 d north 0.301/0.307.
+
+Radiated fraction at the last section (default sponge -> strong sponge), dy40, yint 700:
+
+| H (m) | rank | T (d) | default | strong | comment |
+|---|---|---|---|---|---|
+| 3250 | 2 | 90 | 0.976 | 0.976 | robust (west/south split changes: 0.917/0.058 -> 0.858/0.116) |
+| 2250 | 2 | 90 | 0.900 | 0.901 | robust |
+| 2250 | 2 | 60 | 0.900 | 0.921 | |
+| 2250 | 2 | 45 | 0.868 | 0.923 | default biased |
+| 2250 | 2 | 30 | 0.603 | 0.907 | default badly biased (P/F 1.23) |
+| 1500 | 2 | 90 | 0.725 | 0.722 | robust |
+| 1500 | 2 | 45 | 0.633 | 0.724 | default biased |
+| 1500 | 2 | 30 | 0.471 | 0.697 | default badly biased (P/F 1.14) |
+| 750 | 2 | 45 | 0.315 | 0.394 | default biased |
+| 750 | 2 | 30 | 0.198 | 0.335 | default biased |
+| 1500 | 1 | 45 | 0.080 | 0.077 | robust |
+| 750 | 1 | 60 | 0.160 | 0.175 | small bias |
+| 750 | 1 | 30 | 0.150 | 0.229 | default biased |
+
+Consequences (main sweep, dy20/dxmax12, default sponge):
+- Rank 2 at T >= 90 d: radiated fractions are robust to the sponge. Interpretation depends on Lambda (items 1-2).
+- Rank 2 at T <= 60 d: radiated fractions in the main sweep are underestimated (up to ~0.3 at 30 d) and P/F > 1 is the symptom (reflection
+  returning to the source). Use the `short_strong` job (15 cases) instead. The strong sponge gives a nearly period-independent rank-2
+  radiated fraction at T = 30-90 d (H2250 ~0.91-0.92, H1500 ~0.70-0.72, H750 ~0.34-0.39).
+- Rank 1 on H750 at T <= 45 d: radiated fraction in F3 is underestimated (0.15 vs 0.23 at 30 d). H1500 and deeper rank 1 are fine.
+- Cases 365 d and longer, and all flat-bottom/rank-1 H >= 1500 cases, are not affected.
+
+Not established: whether the strong-sponge value is the true radiated fraction for H750/H1500 at 30 d (converged between Lw 1200 and 1600 for
+H1500/H2250 rank 2; not yet for the rank-1 H750 case, included in the job). The leaky-barotropic interpretation is supported by the energy
+partition (offshore energy barotropic, west-sponge absorption ~0.7-0.9 for rank 2) but is not verified with a beta-plane leaky-mode calculation.

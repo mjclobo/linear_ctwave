@@ -26,6 +26,7 @@ JOBS=(
  "damping_study    2     8G   01:30:00"
  "source_lat       4    16G   03:00:00"
  "long_period      4    16G   03:00:00"
+ "short_strong     4    24G   03:00:00"
 )
 mkdir -p "$CTW_OUTDIR/slurm_logs" "$CTW_OUTDIR/cases"
 for row in "${JOBS[@]}"; do

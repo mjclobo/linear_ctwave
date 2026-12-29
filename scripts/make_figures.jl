@@ -20,6 +20,26 @@ runs = [r for r in CTWLinear.collect_runs(outdir) if
         getp(r,"dy_km") == dy && getp(r,"dxmax_km") == dxmax && getp(r,"damping") == damping &&
         getp(r,"Hdeep") == Hdeep && getp(r,"yint_km") == yint && getp(r,"Lx_km") == 1400.0]
 isempty(runs) && error("no matching runs under $outdir")
+# Strong-absorber substitution (docs/paper_A_plan.md, rank-2 diagnosis): where a run with the same (Hshelf, rank, period) exists with
+# the thick west absorber (Lw = 1200 km, Lx = 2600 km, rw = 3e-6 /s) it replaces the default-sponge run, because the default west
+# sponge is biased for rank 2 at T <= 60 d and for rank 1 on the 750 m shelf at T <= 45 d. Disable with --no_strong=1.
+function substitute_strong!(runs)
+    strong = Dict{Tuple{Float64,Int,Float64},Any}()
+    for r in CTWLinear.collect_runs(outdir)
+        (getp(r,"dy_km") == dy && getp(r,"dxmax_km") == dxmax && getp(r,"damping") == damping && getp(r,"Hdeep") == Hdeep &&
+         getp(r,"yint_km") == yint && getp(r,"Lx_km") == 2600.0 && getp(r,"Lw_km") == 1200.0 && getp(r,"rw") == 3e-6) || continue
+        strong[(r["params"]["Hshelf"], r["params"]["rank"], r["params"]["period_d"])] = r
+    end
+    key(r) = (r["params"]["Hshelf"], r["params"]["rank"], r["params"]["period_d"])
+    nrep = 0
+    for i in eachindex(runs)
+        haskey(strong, key(runs[i])) && (runs[i] = strong[key(runs[i])]; nrep += 1)
+    end
+    for k in sort(collect(keys(strong))); any(r -> key(r) == k, runs) || push!(runs, strong[k]); end
+    println("strong-absorber substitution: ", length(strong), " strong runs available, ", nrep, " default runs replaced")
+    return runs
+end
+get(opt, "no_strong", "0") == "0" && substitute_strong!(runs)
 Hs_list = sort(unique(r["params"]["Hshelf"] for r in runs); rev=true)
 pick(H, rk) = sort([r for r in runs if r["params"]["Hshelf"] == H && r["params"]["rank"] == rk]; by = r -> r["params"]["period_d"])
 readmf(r) = (d = readdlm(joinpath(r["dir"], "modal_flux.csv"), ','; comments=true, skipstart=2); d)
@@ -98,7 +118,7 @@ for (i, H) in enumerate(Hs_list)
     for (c, (Z, ttl, cm, lim)) in enumerate(((Rm, "cumulative radiated fraction R (source at 10.3N)", "viridis", (0, 1)), (dR, "loss rate kappa = -dlnF/dlat of trapped flux (per deg; source-independent)", "magma", (0, 0.15))))
         a = ax[i, c]; m = a.pcolormesh(T, latg, Z, cmap=cm, vmin=lim[1], vmax=lim[2], shading="nearest"); colorbar(m, ax=a)
         a.set_xscale("log"); a.plot(T, [phic(r) for r in rs], "w--", lw=1.2)
-        H < Hdeep && a.contour(T, latg, O1, levels=[0.5], colors="r", linewidths=1.0)
+        H < Hdeep && length(T) > 1 && a.contour(T, latg, O1, levels=[0.5], colors="r", linewidths=1.0)
         a.set_title(@sprintf("H=%g m: %s", H, ttl), fontsize=9); a.set_xlabel("period (d)"); a.set_ylabel("latitude"); a.set_ylim(12, 48)
     end
 end

@@ -213,3 +213,31 @@ Consequences (main sweep, dy20/dxmax12, default sponge):
 Not established: whether the strong-sponge value is the true radiated fraction for H750/H1500 at 30 d (converged between Lw 1200 and 1600 for
 H1500/H2250 rank 2; not yet for the rank-1 H750 case, included in the job). The leaky-barotropic interpretation is supported by the energy
 partition (offshore energy barotropic, west-sponge absorption ~0.7-0.9 for rank 2) but is not verified with a beta-plane leaky-mode calculation.
+
+### Production-resolution confirmation (short_strong job, dy20/dxmax12, Lw 1200 km, Lx 2600 km, rw 3e-6; 14 of 15 cases)
+
+Radiated fraction (west+south for the default main sweep, last-section radiated fraction for the strong runs; the two agree to ~0.01 in the
+local runs). Task 15 (rank 1, 750 m, 30 d, Lw 1600 km / Lx 3000 km: convergence of the strong absorber itself) ran out of memory at 24 GB and
+was resubmitted with 40 GB.
+
+| H (m) | rank | T (d) | default | strong | change | P/F strong |
+|---|---|---|---|---|---|---|
+| 3250 | 2 | 60 | 0.990 | 0.994 | +0.004 | 0.69 |
+| 2250 | 2 | 60 | 0.905 | 0.920 | +0.015 | 0.84 |
+| 2250 | 2 | 45 | 0.884 | 0.922 | +0.038 | 0.81 |
+| 2250 | 2 | 30 | 0.627 | 0.903 | +0.276 | 1.02 |
+| 1500 | 2 | 60 | 0.694 | 0.728 | +0.033 | 0.89 |
+| 1500 | 2 | 45 | 0.650 | 0.718 | +0.068 | 0.88 |
+| 1500 | 2 | 30 | 0.482 | 0.692 | +0.210 | 0.91 |
+| 750 | 2 | 60 | 0.389 | 0.422 | +0.033 | 0.95 |
+| 750 | 2 | 45 | 0.334 | 0.392 | +0.057 | 0.93 |
+| 750 | 2 | 30 | 0.207 | 0.330 | +0.123 | 0.95 |
+| 1500 | 1 | 30 | 0.080 | 0.079 | -0.001 | 1.00 |
+| 750 | 1 | 60 | 0.164 | 0.174 | +0.011 | 1.00 |
+| 750 | 1 | 45 | 0.162 | 0.190 | +0.028 | 1.00 |
+| 750 | 1 | 30 | 0.155 | 0.228 | +0.072 | 0.99 |
+
+The dy40 and dy20 strong-sponge radiated fractions agree to within 0.006 in every case compared (e.g. H2250 r2 30 d 0.907 / 0.903,
+H1500 r2 30 d 0.697 / 0.692, H750 r1 30 d 0.229 / 0.228), so the correction is not a resolution effect.
+`make_figures.jl` now substitutes the strong run for the default run with the same (Hshelf, rank, period) when both exist
+(`--no_strong=1` disables this) and prints how many runs it replaced.

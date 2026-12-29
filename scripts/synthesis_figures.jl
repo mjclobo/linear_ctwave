@@ -33,6 +33,7 @@ end
 struct Run; H::Float64; T::Float64; rank::Int; Lx::Float64; Lw::Float64; rw::Float64
             c::Float64; west::Float64; south::Float64; north::Float64; PF::Float64; dir::String; end
 runs = Run[]
+const default_ws = Dict{Tuple{Float64,Float64,Int},Float64}()   # (H,T,rank) -> default-sponge W+S read from sibling run dirs
 for (i, ln) in enumerate(eachline(A["summary"]))
     i == 1 && continue
     f = split(ln, ','); length(f) < 36 && continue
@@ -51,6 +52,14 @@ if !isempty(A["outdir"])
         d = filter(q -> q.H==H && q.T==T && q.rank==rk && q.Lx==1400, runs)
         c = isempty(d) ? 2.0908342 : d[1].c
         push!(runs, Run(H, T, rk, 2600.0, 1200.0, 3e-6, c, g("west"), g("south"), g("north"), g("power_over_incident"), root))
+        # matching default-sponge run (sibling dir) for the S4c comparison: summary.csv may already hold substituted values
+        sib = replace(root, "Lx2600km" => "Lx1400km", "sponge1200-400-400km" => "sponge400-400-400km", "_rw3e-06" => "")
+        fs = joinpath(sib, "result.toml")
+        if isfile(fs)
+            t2 = read(fs, String)
+            g2(k) = (mm = match(Regex("^"*k*" = ([-+0-9.eE]+)", "m"), t2); mm === nothing ? NaN : parse(Float64, mm.captures[1]))
+            default_ws[(H, T, rk)] = g2("west") + g2("south")
+        end
     end
 end
 isstrong(r) = r.Lx == 2600 && r.Lw == 1200 && r.rw == 3e-6
@@ -245,9 +254,14 @@ let a = ax[3]
         x = Float64[]; y = Float64[]; lab = String[]
         for r in runs
             isstrong(r) || continue; r.rank == rank || continue
-            d = filter(q -> q.H==r.H && q.T==r.T && q.rank==rank && isdef(q), runs)
-            isempty(d) && continue
-            push!(x, d[1].west + d[1].south); push!(y, r.west + r.south)
+            key = (r.H, r.T, rank)
+            if haskey(default_ws, key)
+                push!(x, default_ws[key]); push!(y, r.west + r.south)
+            else                                   # fallback: summary row (valid only if summary.csv was not substituted)
+                d = filter(q -> q.H==r.H && q.T==r.T && q.rank==rank && isdef(q), runs)
+                isempty(d) && continue
+                push!(x, d[1].west + d[1].south); push!(y, r.west + r.south)
+            end
         end
         a.plot(x, y, rank == 1 ? "o" : "s", ms=5, color=rank == 1 ? "#1a9641" : "#d95f02", label=@sprintf("rank %d", rank))
     end

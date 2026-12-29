@@ -10,7 +10,7 @@
 using PyPlot, DelimitedFiles, Printf, Statistics
 
 function parse_args()
-    a = Dict("summary"=>"summary.csv", "kappa"=>"kappa_collapse.csv", "outdir"=>"", "figdir"=>"figures")
+    a = Dict("summary"=>"summary.csv", "kappa"=>"kappa_collapse.csv", "outdir"=>"", "figdir"=>"figures", "rc"=>"")
     for s in ARGS
         m = match(r"^--(\w+)=(.*)$", s); m === nothing && continue
         a[m.captures[1]] = m.captures[2]
@@ -271,4 +271,53 @@ let a = ax[3]
     a.set_title("(c) sponge robustness: default biased low at short T")
 end
 fig.tight_layout(); fig.savefig(joinpath(A["figdir"], "S4_conversion_robustness.png"), dpi=200); close(fig)
-println("wrote S1-S4 to ", A["figdir"])
+
+# =========================== S5: what kind of wave radiates (needs radiated_character.csv from diagnostics/radiated_character.jl) ===========================
+if !isempty(A["rc"]) && isfile(A["rc"])
+    rcd = readdlm(A["rc"], ','; skipstart=1)       # Hshelf,period_d,rank,Lx_km,west,south,north,bt_share_west,bc_share_west,check
+    groups = Dict{Tuple{Float64,Float64,Int},Vector{Tuple{Float64,Float64,Float64}}}()   # (H,T,rank) -> [(Lx, west, bt_share)]
+    for r in eachrow(rcd)
+        key = (Float64(r[1]), Float64(r[2]), Int(r[3]))
+        push!(get!(groups, key, Tuple{Float64,Float64,Float64}[]), (Float64(r[4]), Float64(r[5]), Float64(r[8])))
+    end
+    function pick(H, T, rank)       # prefer strong absorber (Lx 2600); average duplicates (dy40/dy20 repeats)
+        v = get(groups, (H, T, rank), nothing); v === nothing && return nothing
+        st = filter(x -> x[1] == 2600, v); u = isempty(st) ? filter(x -> x[1] == 1400, v) : st
+        isempty(u) && return nothing
+        return (mean(x[2] for x in u), mean(x[3] for x in u))
+    end
+    Tl = sort(unique([k[2] for k in keys(groups)]))
+    flat = filter(k -> k[1] == 4000.0 && k[3] == 1, collect(keys(groups)))
+    fig, ax = subplots(1, 3, figsize=(13, 3.9))
+    for (ip, rank) in enumerate((1, 2))
+        a = ax[ip]
+        for H in Hs
+            x = Float64[]; bt = Float64[]; bc = Float64[]
+            for T in Tl
+                r = pick(H, T, rank); r === nothing && continue
+                push!(x, T); push!(bt, r[1]*r[2]); push!(bc, r[1]*(1-r[2]))
+            end
+            isempty(x) && continue
+            a.plot(x, bt, "-o", color=colH[H], ms=3.5, lw=1.3, label=@sprintf("H=%d m", H))
+            a.plot(x, bc, "--", color=colH[H], lw=1.0)
+        end
+        a.set_xscale("log"); a.set_xlabel("forcing period (d)"); a.set_ylabel("power into west sponge / injected power")
+        a.set_ylim(-0.02, 1.0); a.grid(alpha=0.25); ip == 1 && a.legend(fontsize=7, ncol=2, title="solid: barotropic, dashed: baroclinic")
+        a.set_title(@sprintf("(%s) rank-%d (%s) source", ip == 1 ? "a" : "b", rank, rank == 1 ? "Kelvin-like" : "shelf-like"))
+    end
+    let a = ax[3]
+        for rank in (1, 2)
+            for H in Hs
+                x = Float64[]; y = Float64[]
+                for T in Tl; r = pick(H, T, rank); r === nothing && continue; push!(x, T); push!(y, r[2]); end
+                isempty(x) && continue
+                a.plot(x, y, rank == 1 ? "-o" : "--s", color=colH[H], ms=3, lw=1.0, label=rank == 1 && H == 750.0 ? "rank 1" : (rank == 2 && H == 750.0 ? "rank 2" : nothing))
+            end
+        end
+        a.axhline(0.5, color="k", lw=0.5); a.set_xscale("log"); a.set_xlabel("forcing period (d)")
+        a.set_ylabel("barotropic share of radiated power"); a.set_ylim(-0.02, 1.02); a.grid(alpha=0.25)
+        a.set_title("(c) barotropic share (solid rank 1, dashed rank 2)")
+    end
+    fig.tight_layout(); fig.savefig(joinpath(A["figdir"], "S5_radiated_wave_character.png"), dpi=200); close(fig)
+end
+println("wrote figures to ", A["figdir"])
